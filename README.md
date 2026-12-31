@@ -1,0 +1,294 @@
+# Kumparan Articles ELT Pipeline (`kumparan-articles-elt`)
+
+[![ELT Pipeline CI](https://github.com/arbinurhakiim/kumparan-articles-elt/actions/workflows/ci.yml/badge.svg)](https://github.com/arbinurhakiim/kumparan-articles-elt/actions/workflows/ci.yml)
+
+Pipeline **ELT `@hourly` 100% open-source dan gratis** untuk mereplikasi, mentransformasi, serta menguji kualitas data tabel `articles` (**≥ 1.000.000 baris**, rentang publikasi `2016` s.d. hari ini) dari **PostgreSQL (OLTP)** ke **ClickHouse (OLAP Data Warehouse)** menggunakan **Apache Airflow** dan **dbt Core (`dbt-clickhouse`)**.
+
+Seluruh arsitektur dirancang dengan prinsip **anti over-engineering** agar berjalan stabil dan ringan di mesin lokal **MacBook Pro M1 Pro (16 GB RAM)** dengan alokasi Docker Desktop **6 GB RAM, 4 CPU Cores, dan 2 GB Swap** (pemakaian RAM aktual steady-state terukur hanya **~1.81 GiB**).
+
+---
+
+## Daftar Isi
+
+1. [Arsitektur & Stack Teknologi](#1-arsitektur--stack-teknologi)
+2. [Spesifikasi Mesin Target, Versi Tools, & Anggaran Memori](#2-spesifikasi-mesin-target-versi-tools--anggaran-memori)
+3. [Struktur Proyek](#3-struktur-proyek)
+4. [Keputusan Desain & Penanganan Edge Cases](#4-keputusan-desain--penanganan-edge-cases)
+5. [Panduan Menjalankan Proyek (Quickstart)](#5-panduan-menjalankan-proyek-quickstart)
+6. [Ringkasan Bukti Eksekusi Nyata (`evidence/`)](#6-ringkasan-bukti-eksekusi-nyata-evidence)
+7. [Bonus 1 — Strategi Backfill Data Historis Sejak 2016](#7-bonus-1--strategi-backfill-data-historis-sejak-2016)
+8. [Bonus 2 — Analisis Sinkronisasi Hard Delete](#8-bonus-2--analisis-sinkronisasi-hard-delete)
+9. [Transparansi Penggunaan AI & *Real AI Failure*](#9-transparansi-penggunaan-ai--real-ai-failure)
+
+---
+
+## 1. Arsitektur & Stack Teknologi
+
+```mermaid
+flowchart LR
+    subgraph PG["PostgreSQL 16-alpine (mem_limit: 1024m)"]
+        SRC[("DB: kumparan_source\npublic.articles (≥1,000,000 rows)\nidx_articles_updated_at +\npartial idx_articles_deleted_at")]
+        META[("DB: airflow_metadata")]
+    end
+
+    subgraph AF["Apache Airflow 2.10.5 (LocalExecutor)"]
+        WEB["airflow-webserver (896m)\nWORKERS=1"]
+        SCHED["airflow-scheduler (1280m)\nPython Named Cursor EL +\ndbt-clickhouse (HTTP :8123)"]
+    end
+
+    subgraph CH["ClickHouse 24.8-alpine (mem_limit: 1408m)"]
+        RAW[("raw_articles\nReplacingMergeTree(version_ts)\nPARTITION BY toYear(created_at)")]
+        STG["stg_articles (VIEW)\nFROM raw_articles FINAL"]
+        FCT[("fct_articles (MergeTree)\nAudit All Statuses (delete+insert)")]
+        ACT["fct_active_articles (VIEW)\nWHERE deleted_at IS NULL"]
+    end
+
+    SRC -->|"Server-Side Cursor (itersize=25000)\n[start - 5m, end) BitmapOr Scan"| SCHED
+    META <--> SCHED
+    META <--> WEB
+    SCHED -->|"Batch Insert HTTP :8123"| RAW
+    RAW --> STG --> FCT --> ACT
+```
+
+### Mengapa Stack Ini Tanpa Over-Engineering?
+- **1 Container PostgreSQL untuk 2 Logical Database** (`kumparan_source` & `airflow_metadata`): Menghemat overhead ~300 MB RAM dibanding menjalankan 2 instance PostgreSQL terpisah.
+- **Airflow `LocalExecutor` Tanpa Komponen Ekstra**: Tidak menggunakan Redis, Celery, Flower, maupun Triggerer karena pipeline berjalan `@hourly` dengan 3 task sekuensial atomik (`extract_load >> dbt_run >> dbt_test`).
+- **In-Container `dbt_venv` di Airflow Scheduler**: Menjalankan `dbt-clickhouse` langsung dari `airflow-scheduler` melalui virtual environment terisolasi dalam image yang sama—tanpa menambah container khusus dbt dan bebas konflik dependency Python.
+
+---
+
+## 2. Spesifikasi Mesin Target, Versi Tools, & Anggaran Memori
+
+### 2.1 Spesifikasi Mesin Pengembangan
+- **Perangkat**: Apple MacBook Pro (14-inch / 16-inch), Chip **Apple M1 Pro (`arm64`)**, **16 GB Unified Memory**.
+- **Alokasi Resource Docker Desktop**: **6 GB RAM**, **4 CPU Cores**, **2 GB Swap**.
+
+### 2.2 Versi Seluruh Tools & Library (Terverifikasi & Dipin)
+
+| Komponen | Image / Paket | Versi Terverifikasi | Peran |
+| :--- | :--- | :--- | :--- |
+| **Source DB & Airflow Meta** | `postgres:16-alpine` | PostgreSQL `16.16` | OLTP source `kumparan_source` & `airflow_metadata` |
+| **Data Warehouse (OLAP)** | `clickhouse/clickhouse-server:24.8-alpine` | ClickHouse `24.8.14.39` | Columnar analytical warehouse (`kumparan_dw`) |
+| **Orchestrator** | `apache/airflow:2.10.5-python3.11` | Apache Airflow `2.10.5` | Penjadwalan `@hourly`, retry, alerting, & backfill |
+| **Python Runtime** | Python 3.11 (Debian Bookworm) | Python `3.11.11` | Eksekusi streaming seeder & cursor Extract-Load |
+| **Transformation & Testing** | `dbt-core` + `dbt-clickhouse` | `1.8.9` / `1.8.6` | Deduplikasi `FINAL`, incremental marts, & 24 data tests |
+| **PostgreSQL Driver** | `psycopg2-binary` | `2.9.10` | `COPY ... FROM STDIN` & server-side named cursor |
+| **ClickHouse Driver** | `clickhouse-connect` | `0.8.15` | HTTP `:8123` streaming batch insert |
+| **Linter & Formatter** | `ruff` | `0.9.10` | Validasi kualitas & format kode di lokal & GitHub Actions |
+
+### 2.3 Alokasi `mem_limit` vs Pemakaian RAM Aktual (Pasca Load > 1.000.000 Baris)
+
+| Container | `mem_limit` | Pemakaian Aktual (`docker stats`) | Tuning Kunci |
+| :--- | :---: | :---: | :--- |
+| `kumparan-postgres` | `1024 MiB` | `~316.9 MiB` | `shared_buffers=256MB`, `work_mem=16MB`, `maintenance_work_mem=128MB` |
+| `kumparan-clickhouse` | `1408 MiB` | `~518.5 MiB` | `max_server_memory_usage=1.07 GiB`, `mark_cache_size=128MB`, disable `trace_log`/`metric_log` |
+| `kumparan-airflow-webserver` | `896 MiB` | `~696.2 MiB` | `AIRFLOW__WEBSERVER__WORKERS=1`, `LOAD_EXAMPLES=false` |
+| `kumparan-airflow-scheduler` | `1280 MiB` | `~327.2 MiB` | `LocalExecutor`, `PARALLELISM=2`, `PARSING_PROCESSES=1` |
+| `kumparan-airflow-init` | `1024 MiB` | `0 MiB` (*exited 0*) | One-shot migration & user bootstrap sebelum service utama nyala |
+| **Total Steady-State** | **`4608 MiB` (`4.50 GiB`)** | **`~1858.8 MiB` (`~1.81 GiB`)** | **Sangat aman di bawah batas 6 GB Docker Desktop** |
+
+---
+
+## 3. Struktur Proyek
+
+```text
+kumparan-articles-elt/
+├── AGENTS.md                       # Aturan engineering AI agent, limit RAM 6 GB, & histori commit bertahap
+├── docs/
+│   └── SPEC.md                     # Spesifikasi teknis lengkap (kontrak skema, windowing, backfill, CDC)
+├── config/
+│   └── clickhouse/
+│       └── memory_limits.xml       # Cap RAM ClickHouse (~1.07 GiB), cache kecil, & matikan system log berat
+├── dags/
+│   ├── articles_hourly_elt.py      # DAG reguler @hourly (lookback 5 menit, retry 2x, callback failure JSON)
+│   └── articles_backfill.py        # DAG backfill historis chunked sejak 2016 (manual trigger, dbt 1x di akhir)
+├── scripts/
+│   ├── __init__.py
+│   ├── init_source.sh              # Inisialisasi 2 DB (kumparan_source & airflow_metadata) saat initdb
+│   ├── init_source.sql             # DDL public.articles + idx_articles_updated_at & partial deleted_at
+│   ├── init_clickhouse.sql         # DDL raw_articles (ReplacingMergeTree(version_ts), PARTITION BY toYear)
+│   ├── seed_articles.py            # Streaming COPY ≥1.000.000 baris (2016–kini) + build index & ANALYZE
+│   ├── extract_load.py             # Modul reusable: named cursor (itersize=25000) -> ClickHouse batch insert
+│   ├── simulate_changes.sql        # Skrip simulasi UPDATE, Soft Delete (tanpa ubah updated_at), & INSERT
+│   └── verify_pipeline.sql         # Suite verifikasi COUNT(*), cek 0 duplikat, & inspeksi partisi tahunan
+├── dbt_project/
+│   ├── dbt_project.yml
+│   ├── profiles.yml                # HTTP port 8123 via env_var(...) + per-partition FINAL memory settings
+│   └── models/
+│       ├── staging/
+│       │   ├── sources.yml         # Definisi source kumparan_raw.raw_articles & tests stg_articles
+│       │   └── stg_articles.sql    # View deduplikasi tunggal: FROM raw_articles FINAL
+│       └── marts/
+│           ├── fct_articles.sql        # Incremental MergeTree (delete+insert by id) — seluruh status artikel
+│           ├── fct_active_articles.sql # View artikel aktif (WHERE deleted_at IS NULL)
+│           └── schema.yml              # 24 data quality tests (unique & not_null)
+├── evidence/                       # Bukti log eksekusi nyata (backfill 1M, 2 hourly runs, diff, rerun, RAM)
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  # GitHub Actions CI: Ruff lint/format, Docker config, dbt parse, & DagBag
+├── docker-compose.yml
+├── Dockerfile
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## 4. Keputusan Desain & Penanganan Edge Cases
+
+### 4.1 Composite Versioning (`version_ts`) untuk Soft Delete
+Banyak aplikasi OLTP mengeksekusi soft delete melalui `UPDATE articles SET deleted_at = NOW() WHERE id = ...` **tanpa** memperbarui kolom `updated_at`. Pada `kumparan_dw.raw_articles`, kita menggunakan presisi mikrodetik `DateTime64(6, 'UTC')` dan kolom versi komposit:
+```sql
+version_ts DateTime64(6, 'UTC') DEFAULT greatest(updated_at, coalesce(deleted_at, updated_at))
+```
+Dengan `ENGINE = ReplacingMergeTree(version_ts) ORDER BY (id)`, baris yang di-soft-delete dijamin selalu memiliki `version_ts` lebih tinggi daripada versi aktif lamanya dan menang secara deterministik saat deduplikasi.
+
+### 4.2 Partisi Immutable `PARTITION BY toYear(created_at)`
+- **Mengapa bukan `published_at`?**: `published_at` bersifat mutable (jadwal tayang artikel dapat digeser lintas tahun). Karena ClickHouse `ReplacingMergeTree` hanya mendeduplikasi di dalam partisi yang sama, partisi pada kolom mutable akan menciptakan duplikat permanen lintas partisi.
+- **Mengapa `toYear(created_at)` (bukan `toYYYYMM`)?**: `created_at` bersifat immutable. Partisi tahunan menghasilkan tepat `11` partisi (`2016–2026`), sangat ringan bagi background merge ClickHouse dan aman dari error `Too many partitions for single INSERT block (more than 100)`.
+
+### 4.3 Optimasi Index PostgreSQL & Anti-OOM Python
+- **Bulk Seeding (`seed_articles.py`)**: Menghapus secondary index sebelum load pada tabel kosong, men-stream `1.000.000` baris via `COPY ... FROM STDIN` per buffer CSV `50.000` baris (`~20.9 detik`, `< 35 MB` RAM Python), baru membangun `idx_articles_updated_at` + partial index `idx_articles_deleted_at WHERE deleted_at IS NOT NULL` serta menjalankan `ANALYZE`.
+- **BitmapOr Index Scan (`extract_load.py`)**: Menghindari fungsi `WHERE GREATEST(...) >= ...` di PostgreSQL karena akan mematikan index (memicu *Sequential Scan* 1 juta baris). Sebagai gantinya digunakan klausa `OR` eksplisit pada `updated_at` dan `deleted_at IS NOT NULL`, yang dieksekusi PostgreSQL melalui `BitmapOr` di atas kedua B-Tree index dalam hitungan milidetik, lalu di-stream menggunakan **server-side named cursor** (`itersize = 25000`, `REPEATABLE READ READ ONLY`).
+
+### 4.4 Lookback Buffer 5 Menit & Trade-off Incremental Window
+Setiap run terjadwal `articles_hourly_elt` membaca window `[data_interval_start - 5 minutes, data_interval_end)`.
+- **Manfaat**: Menangkap transaksi PostgreSQL yang memulai `NOW()` sesaat sebelum batas jam ditutup namun baru selesai `COMMIT` beberapa detik/menit setelah pergantian jam. Overlap 5 menit ini 100% aman dari duplikat berkat `ReplacingMergeTree(version_ts)` + `FINAL`.
+- **Catatan Trade-off Arsitektural**: Pendekatan timestamp window dengan lookback 5 menit **masih memiliki risiko melewatkan transaksi *long-running* ekstrem** yang menahan transaksi terbuka lalu baru melakukan `COMMIT` **lebih dari 5 menit** setelah window ditutup. Untuk menutup celah tersebut secara penuh di sistem skala enterprise, opsinya adalah menambahkan *Daily Rolling Reconciliation Job* (mis. lookback 24 jam setiap malam) atau beralih ke *Log-Based CDC (PostgreSQL WAL)*. Sesuai prinsip anti over-engineering pada batch pipeline ini, lookback 5 menit dipilih sebagai titik keseimbangan terbaik dan risiko residual tersebut didokumentasikan secara transparan di sini.
+
+### 4.5 Layering `dbt-clickhouse` & Penggunaan `FINAL`
+- **`stg_articles` (`view`)**: Satu-satunya pintu masuk yang membungkus `FROM {{ source('kumparan_raw', 'raw_articles') }} FINAL` dengan `do_not_merge_across_partitions_select_final = 1`. Tidak ada `OPTIMIZE TABLE ... FINAL` yang dijalankan pada DAG per jam maupun `post-hook` dbt agar tidak memicu I/O rewrite berat.
+- **`fct_articles` (`incremental`, `MergeTree()`, `delete+insert` by `id`)**: Menyimpan seluruh populasi artikel (aktif + soft-deleted) untuk keperluan audit. Karena tabel mart fisiknya ber-engine `MergeTree()` murni hasil deduplikasi `stg_articles`, query analitik dan `dbt test` (`unique`, yang tidak memakai keyword `FINAL`) selalu akurat 100% tanpa overhead `FINAL` berulang di hilir.
+- **`fct_active_articles` (`view`)**: Memfilter `WHERE deleted_at IS NULL` di atas `fct_articles` untuk konsumsi analitik artikel aktif.
+
+---
+
+## 5. Panduan Menjalankan Proyek (Quickstart)
+
+### 5.1 Menyalakan Seluruh Infrastruktur
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose ps
+```
+- **Airflow Web UI**: `http://localhost:8080` (kredensial sesuai `.env`, default dev: `admin` / `kumparan_airflow_dev_pwd`)
+- **ClickHouse HTTP**: `http://localhost:8123`
+- **PostgreSQL**: `localhost:5432` (`kumparan_source` & `airflow_metadata`)
+
+### 5.2 Seeding ≥ 1.000.000 Artikel Sintetis (2016 – Hari Ini)
+Dapat dijalankan langsung melalui container scheduler (tanpa perlu setup Python di host):
+```bash
+docker exec kumparan-airflow-scheduler python /opt/airflow/scripts/seed_articles.py --count 1000000
+```
+*(Atau melalui `.venv` lokal di host MacBook: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && python scripts/seed_articles.py --count 1000000`).*
+
+### 5.3 Menjalankan Historical Backfill & Pipeline `@hourly`
+1. **Jalankan Backfill Historis (`2016` – sekarang)**:
+   ```bash
+   docker exec kumparan-airflow-scheduler airflow dags unpause articles_backfill
+   docker exec kumparan-airflow-scheduler airflow dags trigger articles_backfill \
+     --conf '{"chunk_granularity": "month", "sleep_seconds": 0.05}'
+   ```
+2. **Aktifkan Pipeline Reguler `@hourly`**:
+   ```bash
+   docker exec kumparan-airflow-scheduler airflow dags unpause articles_hourly_elt
+   ```
+3. **Simulasikan Perubahan OLTP (`INSERT`, `UPDATE`, `Soft Delete`) & Verifikasi**:
+   ```bash
+   docker exec -i kumparan-postgres psql -v ON_ERROR_STOP=1 -U postgres -d kumparan_source < scripts/simulate_changes.sql
+   docker exec -i kumparan-clickhouse clickhouse-client --user elt_user --password kumparan_ch_dev_pwd --multiquery < scripts/verify_pipeline.sql
+   ```
+
+---
+
+## 6. Ringkasan Bukti Eksekusi Nyata (`evidence/`)
+
+Seluruh bukti eksekusi nyata pada **1.000.000+ baris** tersimpan lengkap di folder [`evidence/`](./evidence/EVIDENCE_SUMMARY.md):
+
+| Tahap Uji | Bukti Log Asli | PG `COUNT(*)` (Total / Aktif) | CH `fct_articles` / `fct_active_articles` | Duplikat ID | `dbt test` |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **1. Backfill 132 Bulan (`2016–2026`)** | [`01_backfill_1m_baseline.log`](./evidence/01_backfill_1m_baseline.log) | `1,000,000` / `970,138` | `1,000,000` / `970,138` | `0` | `24/24 PASS` |
+| **2. Hourly Run #1 (`19:00–20:00Z`)** | [`02_hourly_run_1_and_count_parity.log`](./evidence/02_hourly_run_1_and_count_parity.log) | `1,000,000` / `970,138` | `1,000,000` / `970,138` | `0` | `24/24 PASS` |
+| **3. Simulasi Mutasi + Hourly Run #2 (`20:00–21:00Z`)** | [`03_simulate_changes_and_hourly_run_2.log`](./evidence/03_simulate_changes_and_hourly_run_2.log) | `1,000,003` / `970,140` | `1,000,003` / `970,140` | `0` | `24/24 PASS` |
+| **4. Rerun Window `20:00–21:00Z` (`attempt=2`)** | [`04_idempotent_rerun_zero_duplicates.log`](./evidence/04_idempotent_rerun_zero_duplicates.log) | `1,000,003` / `970,140` | `1,000,003` / `970,140` | `0` | `24/24 PASS` |
+| **5. Audit Health & Memori Container** | [`05_container_memory_and_health.log`](./evidence/05_container_memory_and_health.log) | — | Total RAM Steady-State: **`~1.81 GiB / 6 GB`** | — | — |
+
+Highlights pembuktian pada [`03_simulate_changes_and_hourly_run_2.log`](./evidence/03_simulate_changes_and_hourly_run_2.log) dan [`04_idempotent_rerun_zero_duplicates.log`](./evidence/04_idempotent_rerun_zero_duplicates.log):
+- **Artikel `id = 1` (`UPDATE`)**: `raw_articles` menyimpan versi lama (2017) sekaligus versi `[UPDATED] ...` (2026); `fct_articles` dan `fct_active_articles` menampilkan tepat 1 baris versi terbaru.
+- **Artikel `id = 2` (`Soft Delete` tanpa mengubah `updated_at`)**: `updated_at` tetap `2017-02-16`, `deleted_at` terisi `2026-12-31 20:18:44.699458`, `version_ts` otomatis naik ke `2026-12-31 20:18:44.699458`; di `fct_articles` tercatat `is_deleted = 1`, dan di `fct_active_articles` otomatis **hilang (`0` baris)**.
+- **Idempotency Rerun**: Saat window `20:00–21:00Z` di-clear dan dijalankan ulang (`attempt=2`), jumlah baris fisik unmerged di `raw_articles` bertambah menjadi `1,000,033`, namun `raw_articles FINAL`, `stg_articles`, `fct_articles` (`1,000,003`), dan `fct_active_articles` (`970,140`) menghasilkan **0 duplikat**.
+
+---
+
+## 7. Bonus 1 — Strategi Backfill Data Historis Sejak 2016
+
+Untuk memigrasikan jutaan artikel historis sejak `2016-01-01` tanpa mengganggu SLA pipeline `@hourly` maupun melampaui batas RAM Docker 6 GB, diterapkan strategi **Two-Track Pipeline**:
+
+1. **Pemisahan Jalur Orkestrasi (`articles_backfill` vs `articles_hourly_elt`)**:
+   - `articles_hourly_elt` memiliki `catchup=False` agar Airflow tidak men-spawn ~96.000 DagRun per jam sejak tahun 2016.
+   - `articles_backfill` berjalan manual (`schedule=None`, `max_active_runs=1`) memakai fungsi ekstraksi bersama `extract_and_load_window(..., mode="backfill")`.
+2. **Sequential Time-Chunking & Throttling di Dalam Satu Task**:
+   - Rentang `2016-01-01` s.d. sekarang dipotong secara sekuensial per **bulan** (132 chunk) atau **tahun** (11 chunk) di dalam task `backfill_extract_load` dengan server-side cursor `itersize = 25000` dan jeda throttling `sleep_seconds` antar-chunk.
+   - Menghindari pembuatan ratusan task Airflow terpisah yang akan memicu ratusan fork proses Python pada `LocalExecutor` serta memberi ruang bagi ClickHouse untuk menjalankan background merge secara bertahap di bawah limit `1408m`.
+3. **Checkpoint Resume & Single Final dbt Build**:
+   - Mendukung parameter `start_date` dan `end_date` pada `dag_run.conf` sehingga jika proses terputus di tengah jalan (misal di `2021-06`), eksekusi dapat dilanjutkan dari `2021-06-01` tanpa mengulang dari 2016 (dan kalaupun terjadi irisan ulang, `ReplacingMergeTree(version_ts)` menjamin bebas duplikat).
+   - `dbt run --full-refresh` dan `dbt test` hanya dieksekusi **1 kali di akhir seluruh batch** (selesai dalam `~1.86 detik` untuk 1 juta baris), bukan dijalankan berulang 132 kali per bulan.
+
+---
+
+## 8. Bonus 2 — Analisis Sinkronisasi Hard Delete
+
+Ekstraksi incremental berbasis kolom timestamp (`updated_at` / `deleted_at`) memiliki keterbatasan bawaan: perintah `DELETE FROM public.articles WHERE id = ...` (hard delete) menghapus baris fisik dari PostgreSQL sehingga tidak meninggalkan baris apa pun untuk difilter pada jadwal batch berikutnya. Berikut analisis 3 opsi arsitektural beserta trade-off-nya:
+
+| Kriteria | Opsi 1: Log-Based CDC via PostgreSQL WAL (Debezium / PeerDB) | Opsi 2: Audit Trigger / Tombstone Table di PostgreSQL | Opsi 3: Periodic Primary-Key Reconciliation (`LEFT ANTI JOIN` ID) |
+| :--- | :--- | :--- | :--- |
+| **Cara Kerja** | Membaca logical replication stream (`pgoutput`) dari WAL PostgreSQL, menangkap event `DELETE` beserta `OLD.id`, lalu menyisipkan baris tombstone ke ClickHouse. | Trigger `AFTER DELETE ON public.articles` menyimpan `(article_id, deleted_at)` ke tabel `articles_deleted_log`; DAG `@hourly` membaca log tersebut & mem-flag terhapus di ClickHouse. | Job rekonsiliasi harian (*off-peak*) men-stream hanya kolom `id` (`UInt64`, 1 juta ID ≈ ~8 MB) dari PG ke tabel temp ClickHouse, lalu mencari `id` di DWH yang tidak lagi ada di PG (`LEFT ANTI JOIN`). |
+| **Latensi Sinkronisasi** | Near-real-time (detik) | Mengikuti jadwal `@hourly` | Eventual consistency (harian / mingguan) |
+| **Dampak ke Source DB** | Sangat rendah pada CPU query, namun memerlukan `wal_level = logical` & monitoring ketat agar replication slot yang macet tidak memenuhi disk WAL PG. | Membutuhkan izin ubah DDL (`CREATE TRIGGER`) di DB produksi dan menambah sedikit write amplification pada operasi `DELETE`. | **Nol perubahan konfigurasi/DDL** di DB sumber (cukup akses `SELECT id` read-only menggunakan index PK). |
+| **Kompleksitas & Footprint RAM** | **Tinggi** — butuh Kafka Connect / Debezium / PeerDB tambahan yang dengan mudah melampaui budget lokal Docker 6 GB. | **Sangat Rendah** — nol container tambahan, query sangat ringan. | **Rendah** — nol container tambahan, sangat ringan untuk skala 1–50 juta baris. |
+| **Rekomendasi Pemilihan** | Terbaik untuk skala produksi besar dengan kebutuhan real-time CDC & tim platform khusus. | Terbaik bila tim Data diizinkan bekerja sama dengan tim Backend menambahkan trigger ringan di PostgreSQL. | **Terbaik jika source DB bersifat *strictly read-only*** dan infrastruktur dibatasi ketat seperti environment 6 GB RAM ini. |
+
+---
+
+## 9. Transparansi Penggunaan AI & *Real AI Failure*
+
+### 9.1 Metodologi Kolaborasi AI (Spec-Driven Development)
+Pengembangan repositori ini menggunakan pendekatan **Spec-Driven Development (SDD)** dengan aturan terpusat pada [`AGENTS.md`](./AGENTS.md) dan [`docs/SPEC.md`](./docs/SPEC.md):
+- **Peran AI**: Membantu melakukan review konsistensi arsitektur (mengoreksi fungsi ClickHouse `toYYYY` yang tidak valid menjadi `toYear`), men-scaffold konfigurasi Docker Compose hemat memori, menulis generator streaming `COPY`, modul cursor `extract_load.py`, model `dbt-clickhouse`, DAG Airflow, serta workflow GitHub Actions CI.
+- **Peran & Verifikasi Engineer (Manusia)**: Menetapkan batasan arsitektur anti over-engineering (`< 6 GB` RAM, 1 container Postgres 2 DB, `LocalExecutor`), memvalidasi kebenaran rencana query (`EXPLAIN` `BitmapOr`), mengaudit isolasi kredensial, serta menjalankan uji beban penuh 1.000.000 baris untuk memvalidasi setiap asumsi yang dihasilkan AI.
+
+### 9.2 Studi Kasus Nyata *Real AI Failure* (Beserta Error Log Asli)
+
+Selama pengerjaan proyek ini terdapat **kegagalan nyata (non-hipotetis)** dari konfigurasi yang awalnya di-generate AI ketika diuji pada skala penuh **1.000.000 baris** (tercatat secara organik pada histori Git commit `1337e2b`):
+
+#### Kegagalan Utama: ClickHouse `Code: 241 (MEMORY_LIMIT_EXCEEDED)` saat `dbt run` 1.000.000 Baris dengan `FINAL`
+- **Asumsi Awal AI yang Keliru**: AI membuat [`dbt_project/profiles.yml`](./dbt_project/profiles.yml) dan `stg_articles.sql` (`FROM raw_articles FINAL`) dengan pengaturan default ClickHouse. Saat diuji pada sampel awal `9.426` baris, `dbt run` lulus mulus dalam `0.50 detik` sehingga kode tampak sudah benar.
+- **Apa yang Terjadi Saat Uji Beban 1.000.000 Baris**: Ketika `articles_backfill` selesai memuat `1.000.000` baris (tersebar di 11 partisi tahunan `2016–2026`) ke `raw_articles` dalam `12.00 detik`, task `dbt_run` (`dbt run --full-refresh`) **gagal total** pada detik ke-`1.87` dengan log error asli berikut:
+
+```text
+20:01:40  2 of 3 START sql incremental model `kumparan_dw`.`fct_articles` ................ [RUN]
+20:01:42  2 of 3 ERROR creating sql incremental model `kumparan_dw`.`fct_articles` ....... [ERROR in 1.87s]
+20:01:42  3 of 3 SKIP relation kumparan_dw.fct_active_articles ........................... [SKIP]
+...
+  Database Error in model fct_articles (models/marts/fct_articles.sql)
+  HTTPDriver for http://clickhouse:8123 received ClickHouse error code 241
+   Code: 241. DB::Exception: Memory limit (total) exceeded: would use 1.29 GiB (attempt to allocate chunk of 8388608 bytes), maximum: 1.07 GiB. OvercommitTracker decision: Query was selected to stop by OvercommitTracker. (MEMORY_LIMIT_EXCEEDED) (version 24.8.14.39 (official build))
+```
+
+- **Investigasi & Akar Masalah**:
+  1. Di dalam container ClickHouse berbatas `1408m` (`max_server_memory_usage = 1.07 GiB`), ClickHouse secara default memiliki setting `do_not_merge_across_partitions_select_final = 0` dan menjalankan semua thread CPU secara paralel.
+  2. Akibatnya, saat `fct_articles` membaca `stg_articles` (`FROM raw_articles FINAL`), ClickHouse tidak memproses deduplikasi per partisi tahun, melainkan menahan dan menggabungkan **ke-11 partisi tahunan (1.000.000 baris) secara bersamaan di RAM** sembari membuka buffer tulis paralel ke partisi target—sehingga alokasi memori melonjak ke `1.29 GiB` dan dihentikan oleh `OvercommitTracker` (`> 1.07 GiB`).
+- **Solusi Rekayasa (`commit 1337e2b`)**:
+  Karena tabel dipartisi menggunakan `toYear(created_at)` yang **100% immutable** untuk setiap `id`, dua versi dari `id` yang sama secara matematis tidak mungkin berada di partisi tahun yang berbeda. Kami menambahkan `custom_settings` pada [`dbt_project/profiles.yml`](./dbt_project/profiles.yml):
+  ```yaml
+  custom_settings:
+    do_not_merge_across_partitions_select_final: 1
+    max_threads: 2
+    max_insert_threads: 1
+    max_block_size: 16384
+  ```
+  Setelah perbaikan ini, ClickHouse mengeksekusi `FINAL` per partisi tahunan secara independen (~90 ribu baris per partisi): full build `fct_articles` **1.000.000 baris sukses dalam `1.86 detik`** dan **24/24 `dbt test` sukses dalam `0.90 detik`** dengan RAM ClickHouse stabil di `~297–518 MiB`.
+
+*(Catatan tambahan: Saat build Docker pertama, AI juga sempat mengasumsikan `dbt-core==1.8.9` dapat di-install langsung di global Python `apache/airflow:2.10.5-python3.11`, yang ternyata memicu konflik `opentelemetry-proto 1.27.0 requires protobuf<5.0,>=3.19, but you have protobuf 5.29.6`. Masalah ini diselesaikan secara bersih di [`Dockerfile`](./Dockerfile) dengan mengisolasi `dbt` ke `/home/airflow/dbt_venv` di dalam container yang sama sehingga `pip check` bersih 100% di kedua environment).*
