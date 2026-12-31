@@ -22,6 +22,7 @@ webserver_config.py
 dbt_project/target/
 dbt_project/dbt_packages/
 dbt_project/logs/
+dbt_project/.user.yml
 
 # Local Data Volumes (if bind-mounted)
 pgdata/

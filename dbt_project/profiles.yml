@@ -14,7 +14,7 @@ kumparan_clickhouse:
       threads: 2
       custom_settings:
         do_not_merge_across_partitions_select_final: 1
-        max_threads: 2
+        max_threads: 1
         max_insert_threads: 1
         max_block_size: 16384
         min_insert_block_size_rows: 32768
