@@ -1,0 +1,33 @@
+================================================================================
+1. DOCKER COMPOSE SERVICE HEALTH
+================================================================================
+NAME                         IMAGE                                        COMMAND                  SERVICE             CREATED          STATUS                    PORTS
+kumparan-airflow-scheduler   kumparan-articles-elt-airflow:2.10.5-py311   "/usr/bin/dumb-init …"   airflow-scheduler   36 minutes ago   Up 36 minutes (healthy)   8080/tcp
+kumparan-airflow-webserver   kumparan-articles-elt-airflow:2.10.5-py311   "/usr/bin/dumb-init …"   airflow-webserver   36 minutes ago   Up 36 minutes (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+kumparan-clickhouse          clickhouse/clickhouse-server:24.8-alpine     "/entrypoint.sh"         clickhouse          38 minutes ago   Up 38 minutes (healthy)   0.0.0.0:8123->8123/tcp, [::]:8123->8123/tcp, 0.0.0.0:9000->9000/tcp, [::]:9000->9000/tcp, 9009/tcp
+kumparan-postgres            postgres:16-alpine                           "docker-entrypoint.s…"   postgres            38 minutes ago   Up 38 minutes (healthy)   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+
+================================================================================
+2. STEADY-STATE CONTAINER MEMORY & CPU USAGE (< 6 GB BUDGET)
+================================================================================
+CONTAINER ID   NAME                         CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O         PIDS
+921781c6c572   kumparan-airflow-webserver   0.07%     696.2MiB / 896MiB     77.70%    1.16MB / 820kB   0B / 159MB        5
+a243b4e41e2b   kumparan-airflow-scheduler   2.77%     327.2MiB / 1.25GiB    25.56%    913MB / 567MB    164kB / 94.7MB    13
+6b5f7223b771   kumparan-postgres            1.39%     316.9MiB / 1GiB       30.94%    444MB / 905MB    5.61MB / 1.84GB   11
+24ab79601214   kumparan-clickhouse          4.09%     518.5MiB / 1.375GiB   36.82%    125MB / 9.32MB   4.1kB / 803MB     839
+
+================================================================================
+3. CLICKHOUSE MEMORY LIMITS & DISABLED SYSTEM LOG TABLES VERIFICATION
+================================================================================
+   ┌─name─────────────────────────────────┬─value──────┐
+1. │ max_server_memory_usage              │ 1153433600 │
+2. │ max_server_memory_usage_to_ram_ratio │ 0.8        │
+3. │ uncompressed_cache_size              │ 67108864   │
+4. │ mark_cache_size                      │ 134217728  │
+   └──────────────────────────────────────┴────────────┘
+   ┌─name──────┐
+1. │ error_log │
+2. │ part_log  │
+3. │ query_log │
+4. │ text_log  │
+   └───────────┘

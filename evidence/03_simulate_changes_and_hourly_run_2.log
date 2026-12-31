@@ -1,0 +1,132 @@
+================================================================================
+1. SIMULATING OLTP MUTATIONS IN POSTGRESQL (scripts/simulate_changes.sql)
+================================================================================
+SET
+BEGIN
+UPDATE 1
+UPDATE 1
+INSERT 0 3
+COMMIT
+   id    |                                 title                                 |          created_at           |          updated_at           |          deleted_at           
+---------+-----------------------------------------------------------------------+-------------------------------+-------------------------------+-------------------------------
+       1 | [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 | 2017-04-23 14:25:33.545076+00 | 2026-12-31 20:18:44.699458+00 | 
+       2 | [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          | 2017-02-16 09:00:32.795542+00 | 2017-02-16 09:05:00.73701+00  | 2026-12-31 20:18:44.699458+00
+ 1000001 | [Teknologi] Peluncuran Pipeline ELT ClickHouse Kumparan #1000001      | 2026-12-31 20:18:44.699458+00 | 2026-12-31 20:18:44.699458+00 | 
+ 1000002 | [Sains] Optimasi Memori Docker 6GB pada Apple Silicon M1 Pro #1000002 | 2026-12-31 20:18:44.699458+00 | 2026-12-31 20:18:44.699458+00 | 
+ 1000003 | [Nasional] Standar Data Quality dbt Core di Data Warehouse #1000003   | 2026-12-31 20:18:44.699458+00 | 2026-12-31 20:18:44.699458+00 | 
+(5 rows)
+
+ pg_total_rows | pg_active_rows | pg_soft_deleted_rows 
+---------------+----------------+----------------------
+       1000003 |         970140 |                29863
+(1 row)
+
+
+================================================================================
+2. TWO CONSECUTIVE HOURLY RUNS IN AIRFLOW (19:00..20:00 & 20:00..21:00 UTC)
+================================================================================
+dag_id              | run_id                                   | state   | execution_date            | start_date                       | end_date                        
+====================+==========================================+=========+===========================+==================================+=================================
+articles_hourly_elt | hourly_window__2026-12-31T20:00:00+00:00 | success | 2026-12-31T20:00:00+00:00 | 2026-12-31T20:18:47.121595+00:00 | 2026-12-31T20:18:59.093290+00:00
+articles_hourly_elt | scheduled__2026-12-31T19:00:00+00:00     | success | 2026-12-31T19:00:00+00:00 | 2026-12-31T20:17:58.607841+00:00 | 2026-12-31T20:18:10.624557+00:00
+                                                                                                                                                                          
+
+================================================================================
+3. TASK INSTANCE STATES — Hourly Run #2 (hourly_window__2026-12-31T20:00:00+00:00)
+================================================================================
+dag_id              | execution_date            | task_id      | state   | start_date                       | end_date                        
+====================+===========================+==============+=========+==================================+=================================
+articles_hourly_elt | 2026-12-31T20:00:00+00:00 | dbt_run      | success | 2026-12-31T20:18:48.605238+00:00 | 2026-12-31T20:18:53.436688+00:00
+articles_hourly_elt | 2026-12-31T20:00:00+00:00 | extract_load | success | 2026-12-31T20:18:47.551812+00:00 | 2026-12-31T20:18:47.785628+00:00
+articles_hourly_elt | 2026-12-31T20:00:00+00:00 | dbt_test     | success | 2026-12-31T20:18:54.464664+00:00 | 2026-12-31T20:18:58.297194+00:00
+                                                                                                                                              
+
+================================================================================
+4. EXTRACT_LOAD TASK LOG — Hourly Run #2
+================================================================================
+[2026-12-31T20:18:47.536+0000] {local_task_job_runner.py:123} INFO - ::group::Pre task execution logs
+[2026-12-31T20:18:47.551+0000] {taskinstance.py:2614} INFO - Dependencies all met for dep_context=non-requeueable deps ti=<TaskInstance: articles_hourly_elt.extract_load hourly_window__2026-12-31T20:00:00+00:00 [queued]>
+[2026-12-31T20:18:47.558+0000] {taskinstance.py:2614} INFO - Dependencies all met for dep_context=requeueable deps ti=<TaskInstance: articles_hourly_elt.extract_load hourly_window__2026-12-31T20:00:00+00:00 [queued]>
+[2026-12-31T20:18:47.558+0000] {taskinstance.py:2867} INFO - Starting attempt 1 of 3
+[2026-12-31T20:18:47.570+0000] {taskinstance.py:2890} INFO - Executing <Task(PythonOperator): extract_load> on 2026-12-31 20:00:00+00:00
+[2026-12-31T20:18:47.574+0000] {standard_task_runner.py:72} INFO - Started process 1756 to run task
+[2026-12-31T20:18:47.577+0000] {standard_task_runner.py:104} INFO - Running: ['airflow', 'tasks', 'run', 'articles_hourly_elt', 'extract_load', 'hourly_window__2026-12-31T20:00:00+00:00', '--job-id', '8', '--raw', '--subdir', 'DAGS_FOLDER/articles_hourly_elt.py', '--cfg-path', '/tmp/tmpzs36s64w']
+[2026-12-31T20:18:47.579+0000] {standard_task_runner.py:105} INFO - Job 8: Subtask extract_load
+[2026-12-31T20:18:47.630+0000] {task_command.py:467} INFO - Running <TaskInstance: articles_hourly_elt.extract_load hourly_window__2026-12-31T20:00:00+00:00 [running]> on host a243b4e41e2b
+[2026-12-31T20:18:47.715+0000] {taskinstance.py:3134} INFO - Exporting env vars: AIRFLOW_CTX_DAG_OWNER='data-engineering' AIRFLOW_CTX_DAG_ID='articles_hourly_elt' AIRFLOW_CTX_TASK_ID='extract_load' AIRFLOW_CTX_EXECUTION_DATE='2026-12-31T20:00:00+00:00' AIRFLOW_CTX_TRY_NUMBER='1' AIRFLOW_CTX_DAG_RUN_ID='hourly_window__2026-12-31T20:00:00+00:00'
+[2026-12-31T20:18:47.716+0000] {taskinstance.py:732} INFO - ::endgroup::
+[2026-12-31T20:18:47.726+0000] {extract_load.py:178} INFO - Starting extract_load | mode=incremental | window=[2026-12-31T19:55:00+00:00, 2026-12-31T21:00:00+00:00) | itersize=25000
+[2026-12-31T20:18:47.756+0000] {extract_load.py:213} INFO - Batch #1 inserted 5 rows into ClickHouse raw_articles (cumulative=5)
+[2026-12-31T20:18:47.757+0000] {extract_load.py:222} INFO - Finished extract_load | mode=incremental | rows_loaded=5 | batches=1 | duration=0.03s
+[2026-12-31T20:18:47.757+0000] {python.py:240} INFO - Done. Returned value was: {'window_start': '2026-12-31T19:55:00+00:00', 'window_end': '2026-12-31T21:00:00+00:00', 'rows_loaded': 5, 'dbt_vars_json': '{"window_start": "2026-12-31T19:55:00+00:00", "window_end": "2026-12-31T21:00:00+00:00"}'}
+[2026-12-31T20:18:47.785+0000] {taskinstance.py:341} INFO - ::group::Post task execution logs
+[2026-12-31T20:18:47.785+0000] {taskinstance.py:353} INFO - Marking task as SUCCESS. dag_id=articles_hourly_elt, task_id=extract_load, run_id=hourly_window__2026-12-31T20:00:00+00:00, execution_date=20261231T200000, start_date=20261231T201847, end_date=20261231T201847
+[2026-12-31T20:18:47.833+0000] {local_task_job_runner.py:266} INFO - Task exited with return code 0
+[2026-12-31T20:18:47.863+0000] {taskinstance.py:3901} INFO - 1 downstream tasks scheduled from follow-on schedule check
+[2026-12-31T20:18:47.867+0000] {local_task_job_runner.py:245} INFO - ::endgroup::
+
+================================================================================
+5. POSTGRESQL SOURCE COUNT AFTER HOURLY RUN #2
+================================================================================
+ pg_total_rows | pg_active_rows | pg_soft_deleted_rows 
+---------------+----------------+----------------------
+       1000003 |         970140 |                29863
+(1 row)
+
+
+================================================================================
+6. CLICKHOUSE DWH VERIFICATION AFTER HOURLY RUN #2 (scripts/verify_pipeline.sql)
+================================================================================
+   ┌─layer───────────────────────────────────┬─total_rows─┬─active_rows─┬─soft_deleted_rows─┐
+1. │ raw_articles (physical unmerged)        │    1000028 │      970161 │             29867 │
+2. │ raw_articles FINAL (deduplicated)       │    1000003 │      970140 │             29863 │
+3. │ stg_articles (dbt FINAL view)           │    1000003 │      970140 │             29863 │
+4. │ fct_articles (dbt MergeTree audit mart) │    1000003 │      970140 │             29863 │
+5. │ fct_active_articles (dbt active view)   │     970140 │      970140 │                 0 │
+   └─────────────────────────────────────────┴────────────┴─────────────┴───────────────────┘
+   ┌─dup_stg_articles─┬─dup_fct_articles─┬─dup_fct_active_articles─┬─leaked_soft_deleted_in_active─┐
+1. │                0 │                0 │                       0 │                             0 │
+   └──────────────────┴──────────────────┴─────────────────────────┴───────────────────────────────┘
+   ┌─id─┬─title─────────────────────────────────────────────────────────────────┬─────────────────updated_at─┬─────────────────deleted_at─┬─────────────────version_ts─┬───────────────_ingested_at─┐
+1. │  1 │ [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1           │ 2017-04-23 14:35:36.563982 │                       ᴺᵁᴸᴸ │ 2017-04-23 14:35:36.563982 │ 2026-12-31 20:16:59.756583 │
+2. │  1 │ [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 │ 2026-12-31 20:18:44.699458 │                       ᴺᵁᴸᴸ │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:47.752874 │
+3. │  2 │ [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          │ 2017-02-16 09:05:00.737010 │                       ᴺᵁᴸᴸ │ 2017-02-16 09:05:00.737010 │ 2026-12-31 20:16:59.416014 │
+4. │  2 │ [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          │ 2017-02-16 09:05:00.737010 │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:47.752874 │
+   └────┴───────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┘
+   ┌──────id─┬─title─────────────────────────────────────────────────────────────────┬─────────────────updated_at─┬─────────────────deleted_at─┬─is_deleted─┬─────────────────version_ts─┐
+1. │       1 │ [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 │ 2026-12-31 20:18:44.699458 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 20:18:44.699458 │
+2. │       2 │ [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          │ 2017-02-16 09:05:00.737010 │ 2026-12-31 20:18:44.699458 │          1 │ 2026-12-31 20:18:44.699458 │
+3. │ 1000001 │ [Teknologi] Peluncuran Pipeline ELT ClickHouse Kumparan #1000001      │ 2026-12-31 20:18:44.699458 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 20:18:44.699458 │
+4. │ 1000002 │ [Sains] Optimasi Memori Docker 6GB pada Apple Silicon M1 Pro #1000002 │ 2026-12-31 20:18:44.699458 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 20:18:44.699458 │
+5. │ 1000003 │ [Nasional] Standar Data Quality dbt Core di Data Warehouse #1000003   │ 2026-12-31 20:18:44.699458 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 20:18:44.699458 │
+   └─────────┴───────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────┴────────────────────────────┘
+   ┌──────id─┬─title─────────────────────────────────────────────────────────────────┬─────────────────updated_at─┬─────────────────version_ts─┐
+1. │       1 │ [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:44.699458 │
+2. │ 1000001 │ [Teknologi] Peluncuran Pipeline ELT ClickHouse Kumparan #1000001      │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:44.699458 │
+3. │ 1000002 │ [Sains] Optimasi Memori Docker 6GB pada Apple Silicon M1 Pro #1000002 │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:44.699458 │
+4. │ 1000003 │ [Nasional] Standar Data Quality dbt Core di Data Warehouse #1000003   │ 2026-12-31 20:18:44.699458 │ 2026-12-31 20:18:44.699458 │
+   └─────────┴───────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────────────┘
+    ┌─table────────┬─partition─┬─active_parts─┬─physical_rows─┬─disk_size─┐
+ 1. │ fct_articles │ 2016      │            4 │         91536 │ 6.14 MiB  │
+ 2. │ fct_articles │ 2017      │            7 │         91034 │ 6.12 MiB  │
+ 3. │ fct_articles │ 2018      │            4 │         91011 │ 6.11 MiB  │
+ 4. │ fct_articles │ 2019      │            4 │         91070 │ 6.12 MiB  │
+ 5. │ fct_articles │ 2020      │            6 │         91420 │ 6.14 MiB  │
+ 6. │ fct_articles │ 2021      │            5 │         90342 │ 6.07 MiB  │
+ 7. │ fct_articles │ 2022      │            4 │         90328 │ 6.07 MiB  │
+ 8. │ fct_articles │ 2023      │            3 │         90584 │ 6.08 MiB  │
+ 9. │ fct_articles │ 2024      │            4 │         91357 │ 6.13 MiB  │
+10. │ fct_articles │ 2025      │            4 │         90867 │ 6.10 MiB  │
+11. │ fct_articles │ 2026      │            5 │         90479 │ 6.07 MiB  │
+12. │ raw_articles │ 2016      │            3 │         91536 │ 6.13 MiB  │
+13. │ raw_articles │ 2017      │            4 │         91034 │ 6.10 MiB  │
+14. │ raw_articles │ 2018      │            3 │         91011 │ 6.10 MiB  │
+15. │ raw_articles │ 2019      │            3 │         91070 │ 6.10 MiB  │
+16. │ raw_articles │ 2020      │            3 │         91420 │ 6.12 MiB  │
+17. │ raw_articles │ 2021      │            3 │         90342 │ 6.05 MiB  │
+18. │ raw_articles │ 2022      │            4 │         90328 │ 6.05 MiB  │
+19. │ raw_articles │ 2023      │            3 │         90584 │ 6.07 MiB  │
+20. │ raw_articles │ 2024      │            3 │         91357 │ 6.12 MiB  │
+21. │ raw_articles │ 2025      │            3 │         90867 │ 6.08 MiB  │
+22. │ raw_articles │ 2026      │            4 │         90479 │ 6.06 MiB  │
+    └──────────────┴───────────┴──────────────┴───────────────┴───────────┘
