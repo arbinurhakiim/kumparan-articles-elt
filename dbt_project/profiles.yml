@@ -1,0 +1,14 @@
+kumparan_clickhouse:
+  target: prod
+  outputs:
+    prod:
+      type: clickhouse
+      driver: http
+      host: "{{ env_var('CLICKHOUSE_HOST', 'clickhouse') }}"
+      port: "{{ env_var('CLICKHOUSE_PORT', '8123') | as_number }}"
+      user: "{{ env_var('CLICKHOUSE_USER', 'elt_user') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
+      schema: "{{ env_var('CLICKHOUSE_DB', 'kumparan_dw') }}"
+      secure: false
+      verify: false
+      threads: 2
