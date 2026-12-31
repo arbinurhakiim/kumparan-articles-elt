@@ -1,0 +1,92 @@
+name: ELT Pipeline CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
+jobs:
+  lint-and-dbt-parse:
+    name: Ruff Lint, Python Syntax & dbt Parse
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install pinned EL, dbt, and linting packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Ruff linter and format check
+        run: |
+          ruff check scripts/ dags/
+          ruff format --check scripts/ dags/
+
+      - name: Compile Python modules and DAGs (syntax check)
+        run: |
+          python -m py_compile scripts/*.py dags/*.py
+
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Run dbt parse (offline model, source, and schema validation)
+        env:
+          CLICKHOUSE_HOST: localhost
+          CLICKHOUSE_PORT: "8123"
+          CLICKHOUSE_USER: ci_user
+          CLICKHOUSE_PASSWORD: ci_dummy_password_for_parse
+          CLICKHOUSE_DB: kumparan_dw
+        run: |
+          dbt parse --project-dir dbt_project --profiles-dir dbt_project
+
+  airflow-dag-validation:
+    name: Airflow 2.10.5 DagBag Integrity Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Apache Airflow 2.10.5 with official constraints
+        run: |
+          python -m pip install --upgrade pip
+          pip install "apache-airflow==2.10.5" \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt"
+          pip install psycopg2-binary==2.9.10 clickhouse-connect==0.8.15
+
+      - name: Initialize ephemeral Airflow metadata DB & validate DagBag
+        env:
+          AIRFLOW_HOME: /tmp/airflow_ci
+          AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          airflow db migrate
+          python -c "
+          from airflow.models import DagBag
+          dag_bag = DagBag(dag_folder='dags', include_examples=False)
+          assert not dag_bag.import_errors, f'DAG import errors: {dag_bag.import_errors}'
+          expected = {'articles_hourly_elt', 'articles_backfill'}
+          assert expected.issubset(set(dag_bag.dags.keys())), f'Missing DAGs: {expected - set(dag_bag.dags.keys())}'
+          assert {t.task_id for t in dag_bag.dags['articles_hourly_elt'].tasks} == {'extract_load', 'dbt_run', 'dbt_test'}
+          assert {t.task_id for t in dag_bag.dags['articles_backfill'].tasks} == {'backfill_extract_load', 'dbt_run', 'dbt_test'}
+          print('Airflow DagBag validation passed for:', list(dag_bag.dags.keys()))
+          "
