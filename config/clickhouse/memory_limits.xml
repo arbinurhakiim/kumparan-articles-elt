@@ -1,0 +1,19 @@
+<clickhouse>
+    <!-- Hard cap server memory at ~1.1 GiB inside the 1408m Docker container to keep ~300 MiB OS headroom -->
+    <max_server_memory_usage>1153433600</max_server_memory_usage>
+    <max_server_memory_usage_to_ram_ratio>0.8</max_server_memory_usage_to_ram_ratio>
+
+    <!-- Reduce internal caches from multi-GB defaults to fit comfortably inside 6 GB total Docker RAM -->
+    <mark_cache_size>134217728</mark_cache_size>
+    <uncompressed_cache_size>67108864</uncompressed_cache_size>
+    <index_mark_cache_size>67108864</index_mark_cache_size>
+    <mmap_cache_size>100</mmap_cache_size>
+    <max_concurrent_queries>16</max_concurrent_queries>
+
+    <!-- Disable non-essential background system log tables to save memory and background merges -->
+    <trace_log remove="remove"/>
+    <metric_log remove="remove"/>
+    <asynchronous_metric_log remove="remove"/>
+    <processors_profile_log remove="remove"/>
+    <query_views_log remove="remove"/>
+</clickhouse>
