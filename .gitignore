@@ -30,6 +30,7 @@ chdata/
 
 # OS & Editor Files
 .DS_Store
+.cursor/
 .idea/
 .vscode/
 *.swp
