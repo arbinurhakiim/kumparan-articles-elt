@@ -285,8 +285,8 @@ Pengembangan repositori ini menggunakan pendekatan **Spec-Driven Development (SD
 | Sesi | Ruang Lingkup | Tautan Sesi |
 | :--- | :--- | :--- |
 | **1. Initial Session (Gemini)** | Pengenalan assessment, perencanaan arsitektur `< 6 GB`, & finalisasi spesifikasi `AGENTS.md` / `docs/SPEC.md` | [Initial Session — Gemini](https://share.gemini.google/vfOFgbcttJNz) |
-| **2. Antigravity Session** | Implementasi bertahap infrastruktur Docker, DDL, EL streaming, dbt models, Airflow DAGs, & CI | `<!-- MANUAL EDIT: add Antigravity session share link -->` |
-| **3. Grok Build Session** | Deploy & stress-test lokal di MacBook Pro M1 Pro, debugging ClickHouse `background_schedule_pool_size=512` (`e2d31ea`), 3 natural `@hourly` runs, & capture bukti Airflow Web UI | `<!-- MANUAL EDIT: add Grok Build session share link -->` |
+| **2. Antigravity Session** | Implementasi bertahap infrastruktur Docker, DDL, EL streaming, dbt models, Airflow DAGs, & CI | [Antigravity Session Export (Google Docs)](https://docs.google.com/document/d/1f0yNcwTTRssqRSTROLHQYLOpHWbMussT/edit?usp=sharing&ouid=103932541645406930744&rtpof=true&sd=true) |
+| **3. Grok Build Session** | Deploy & stress-test lokal di MacBook Pro M1 Pro, debugging ClickHouse `background_schedule_pool_size=512` (`e2d31ea`), 3 natural `@hourly` runs, & capture bukti Airflow Web UI | [Grok Build Session Export (Google Docs)](https://docs.google.com/document/d/1lilYH6u3GKSFd3Qs2Iwe96HtqQ_763Eh/edit?usp=sharing&ouid=103932541645406930744&rtpof=true&sd=true) |
 
 ### 9.3 Studi Kasus Nyata *Real AI Failure* (Beserta Prompt, Jawaban AI, Log Error Asli, & Solusi)
 
