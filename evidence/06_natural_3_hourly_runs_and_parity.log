@@ -1,0 +1,183 @@
+================================================================================
+NATURAL @HOURLY SCHEDULED EXECUTION EVIDENCE (05:00, 06:00, 07:00 WIB)
+Host: Apple MacBook Pro M1 Pro (arm64, 16 GB RAM, macOS 26.6.2)
+Docker Desktop: 4.103.0 (6 GB RAM, 4 CPUs, 2 GB Swap)
+================================================================================
+
+1. AIRFLOW DAG RUNS — articles_backfill & articles_hourly_elt
+--------------------------------------------------------------------------------
+dag_id            | run_id                            | state   | execution_date            | start_date                       | end_date                        
+==================+===================================+=========+===========================+==================================+=================================
+articles_backfill | manual__2026-12-31T21:55:09+00:00 | success | 2026-12-31T21:55:09+00:00 | 2026-12-31T21:55:10.660558+00:00 | 2026-12-31T21:55:39.900895+00:00
+                                                                                                                                                                 
+dag_id              | run_id                               | state   | execution_date            | start_date                       | end_date                        
+====================+======================================+=========+===========================+==================================+=================================
+articles_hourly_elt | scheduled__2026-12-31T23:00:00+00:00 | success | 2026-12-31T23:00:00+00:00 | 2027-01-01T00:00:00.062100+00:00 | 2027-01-01T00:00:15.027059+00:00
+articles_hourly_elt | scheduled__2026-12-31T22:00:00+00:00 | success | 2026-12-31T22:00:00+00:00 | 2026-12-31T23:00:00.316122+00:00 | 2026-12-31T23:00:16.492913+00:00
+articles_hourly_elt | scheduled__2026-12-31T21:00:00+00:00 | success | 2026-12-31T21:00:00+00:00 | 2026-12-31T22:00:00.647672+00:00 | 2026-12-31T22:00:14.227502+00:00
+articles_hourly_elt | scheduled__2026-12-31T20:00:00+00:00 | success | 2026-12-31T20:00:00+00:00 | 2026-12-31T21:55:44.993773+00:00 | 2026-12-31T21:55:58.673704+00:00
+                                                                                                                                                                      
+
+2. AUTOMATED OLTP MUTATION LOG (05:05 WIB / 2026-12-31T22:05:00Z)
+--------------------------------------------------------------------------------
+[2026-12-31T22:00:38Z] Armed inside kumparan-postgres; sleeping 262s until ~22:05 UTC (05:05 WIB)
+[2026-12-31T22:05:00Z] Executing /tmp/simulate_changes.sql...
+SET
+BEGIN
+UPDATE 1
+UPDATE 1
+INSERT 0 3
+COMMIT
+   id    |                                 title                                 |          created_at           |          updated_at           |          deleted_at           
+---------+-----------------------------------------------------------------------+-------------------------------+-------------------------------+-------------------------------
+       1 | [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 | 2017-04-23 14:39:35.587908+00 | 2026-12-31 22:05:00.932042+00 | 
+       2 | [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          | 2017-02-16 09:12:38.321968+00 | 2017-02-16 09:17:06.263436+00 | 2026-12-31 22:05:00.932042+00
+ 1000001 | [Teknologi] Peluncuran Pipeline ELT ClickHouse Kumparan #1000001      | 2026-12-31 22:05:00.932042+00 | 2026-12-31 22:05:00.932042+00 | 
+ 1000002 | [Sains] Optimasi Memori Docker 6GB pada Apple Silicon M1 Pro #1000002 | 2026-12-31 22:05:00.932042+00 | 2026-12-31 22:05:00.932042+00 | 
+ 1000003 | [Nasional] Standar Data Quality dbt Core di Data Warehouse #1000003   | 2026-12-31 22:05:00.932042+00 | 2026-12-31 22:05:00.932042+00 | 
+(5 rows)
+
+ pg_total_rows | pg_active_rows | pg_soft_deleted_rows 
+---------------+----------------+----------------------
+       1000003 |         970140 |                29863
+(1 row)
+
+[2026-12-31T22:05:01Z] Finished with exit_code=0
+
+3. EXTRACT_LOAD LOG — 06:00 WIB Natural Run (scheduled__2026-12-31T22:00:00+00:00)
+--------------------------------------------------------------------------------
+[2026-12-31T23:00:00.615+0000] {local_task_job_runner.py:123} INFO - ::group::Pre task execution logs
+[2026-12-31T23:00:00.629+0000] {taskinstance.py:2614} INFO - Dependencies all met for dep_context=non-requeueable deps ti=<TaskInstance: articles_hourly_elt.extract_load scheduled__2026-12-31T22:00:00+00:00 [queued]>
+[2026-12-31T23:00:00.633+0000] {taskinstance.py:2614} INFO - Dependencies all met for dep_context=requeueable deps ti=<TaskInstance: articles_hourly_elt.extract_load scheduled__2026-12-31T22:00:00+00:00 [queued]>
+[2026-12-31T23:00:00.634+0000] {taskinstance.py:2867} INFO - Starting attempt 1 of 3
+[2026-12-31T23:00:00.640+0000] {taskinstance.py:2890} INFO - Executing <Task(PythonOperator): extract_load> on 2026-12-31 22:00:00+00:00
+[2026-12-31T23:00:00.644+0000] {standard_task_runner.py:72} INFO - Started process 3251 to run task
+[2026-12-31T23:00:00.646+0000] {standard_task_runner.py:104} INFO - Running: ['airflow', 'tasks', 'run', 'articles_hourly_elt', 'extract_load', 'scheduled__2026-12-31T22:00:00+00:00', '--job-id', '11', '--raw', '--subdir', 'DAGS_FOLDER/articles_hourly_elt.py', '--cfg-path', '/tmp/tmpqz92m5n3']
+[2026-12-31T23:00:00.648+0000] {standard_task_runner.py:105} INFO - Job 11: Subtask extract_load
+[2026-12-31T23:00:00.688+0000] {task_command.py:467} INFO - Running <TaskInstance: articles_hourly_elt.extract_load scheduled__2026-12-31T22:00:00+00:00 [running]> on host 2dc0f2971b78
+[2026-12-31T23:00:00.745+0000] {taskinstance.py:3134} INFO - Exporting env vars: AIRFLOW_CTX_DAG_OWNER='data-engineering' AIRFLOW_CTX_DAG_ID='articles_hourly_elt' AIRFLOW_CTX_TASK_ID='extract_load' AIRFLOW_CTX_EXECUTION_DATE='2026-12-31T22:00:00+00:00' AIRFLOW_CTX_TRY_NUMBER='1' AIRFLOW_CTX_DAG_RUN_ID='scheduled__2026-12-31T22:00:00+00:00'
+[2026-12-31T23:00:00.746+0000] {taskinstance.py:732} INFO - ::endgroup::
+[2026-12-31T23:00:00.753+0000] {extract_load.py:178} INFO - Starting extract_load | mode=incremental | window=[2026-12-31T21:55:00+00:00, 2026-12-31T23:00:00+00:00) | itersize=25000
+[2026-12-31T23:00:00.782+0000] {extract_load.py:213} INFO - Batch #1 inserted 5 rows into ClickHouse raw_articles (cumulative=5)
+[2026-12-31T23:00:00.783+0000] {extract_load.py:222} INFO - Finished extract_load | mode=incremental | rows_loaded=5 | batches=1 | duration=0.03s
+[2026-12-31T23:00:00.783+0000] {python.py:240} INFO - Done. Returned value was: {'window_start': '2026-12-31T21:55:00', 'window_end': '2026-12-31T23:00:00+00:00', 'rows_loaded': 5, 'dbt_vars_json': '{"window_start": "2026-12-31T21:55:00", "window_end": "2026-12-31T23:00:00+00:00"}'}
+[2026-12-31T23:00:00.803+0000] {taskinstance.py:341} INFO - ::group::Post task execution logs
+[2026-12-31T23:00:00.803+0000] {taskinstance.py:353} INFO - Marking task as SUCCESS. dag_id=articles_hourly_elt, task_id=extract_load, run_id=scheduled__2026-12-31T22:00:00+00:00, execution_date=20261231T220000, start_date=20261231T230000, end_date=20261231T230000
+[2026-12-31T23:00:00.863+0000] {local_task_job_runner.py:266} INFO - Task exited with return code 0
+[2026-12-31T23:00:00.885+0000] {taskinstance.py:3901} INFO - 1 downstream tasks scheduled from follow-on schedule check
+[2026-12-31T23:00:00.885+0000] {local_task_job_runner.py:245} INFO - ::endgroup::
+
+4. DBT_TEST LOG — 07:00 WIB Natural Run (scheduled__2026-12-31T23:00:00+00:00)
+--------------------------------------------------------------------------------
+[2027-01-01T00:00:14.367+0000] {subprocess.py:106} INFO - [0m00:00:14  14 of 24 START test not_null_fct_articles_version_ts ........................... [RUN]
+[2027-01-01T00:00:14.376+0000] {subprocess.py:106} INFO - [0m00:00:14  13 of 24 PASS not_null_fct_articles_updated_at ................................. [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.377+0000] {subprocess.py:106} INFO - [0m00:00:14  15 of 24 START test not_null_stg_articles_author_id ............................ [RUN]
+[2027-01-01T00:00:14.386+0000] {subprocess.py:106} INFO - [0m00:00:14  14 of 24 PASS not_null_fct_articles_version_ts ................................. [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.387+0000] {subprocess.py:106} INFO - [0m00:00:14  16 of 24 START test not_null_stg_articles_created_at ........................... [RUN]
+[2027-01-01T00:00:14.395+0000] {subprocess.py:106} INFO - [0m00:00:14  15 of 24 PASS not_null_stg_articles_author_id .................................. [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.395+0000] {subprocess.py:106} INFO - [0m00:00:14  17 of 24 START test not_null_stg_articles_id ................................... [RUN]
+[2027-01-01T00:00:14.403+0000] {subprocess.py:106} INFO - [0m00:00:14  16 of 24 PASS not_null_stg_articles_created_at ................................. [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.404+0000] {subprocess.py:106} INFO - [0m00:00:14  18 of 24 START test not_null_stg_articles_published_at ......................... [RUN]
+[2027-01-01T00:00:14.413+0000] {subprocess.py:106} INFO - [0m00:00:14  17 of 24 PASS not_null_stg_articles_id ......................................... [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.414+0000] {subprocess.py:106} INFO - [0m00:00:14  19 of 24 START test not_null_stg_articles_title ................................ [RUN]
+[2027-01-01T00:00:14.420+0000] {subprocess.py:106} INFO - [0m00:00:14  18 of 24 PASS not_null_stg_articles_published_at ............................... [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.421+0000] {subprocess.py:106} INFO - [0m00:00:14  20 of 24 START test not_null_stg_articles_updated_at ........................... [RUN]
+[2027-01-01T00:00:14.433+0000] {subprocess.py:106} INFO - [0m00:00:14  19 of 24 PASS not_null_stg_articles_title ...................................... [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.433+0000] {subprocess.py:106} INFO - [0m00:00:14  21 of 24 START test not_null_stg_articles_version_ts ........................... [RUN]
+[2027-01-01T00:00:14.439+0000] {subprocess.py:106} INFO - [0m00:00:14  20 of 24 PASS not_null_stg_articles_updated_at ................................. [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.440+0000] {subprocess.py:106} INFO - [0m00:00:14  22 of 24 START test unique_fct_active_articles_id .............................. [RUN]
+[2027-01-01T00:00:14.454+0000] {subprocess.py:106} INFO - [0m00:00:14  21 of 24 PASS not_null_stg_articles_version_ts ................................. [[32mPASS[0m in 0.02s]
+[2027-01-01T00:00:14.455+0000] {subprocess.py:106} INFO - [0m00:00:14  23 of 24 START test unique_fct_articles_id ..................................... [RUN]
+[2027-01-01T00:00:14.507+0000] {subprocess.py:106} INFO - [0m00:00:14  22 of 24 PASS unique_fct_active_articles_id .................................... [[32mPASS[0m in 0.07s]
+[2027-01-01T00:00:14.508+0000] {subprocess.py:106} INFO - [0m00:00:14  24 of 24 START test unique_stg_articles_id ..................................... [RUN]
+[2027-01-01T00:00:14.516+0000] {subprocess.py:106} INFO - [0m00:00:14  23 of 24 PASS unique_fct_articles_id ........................................... [[32mPASS[0m in 0.06s]
+[2027-01-01T00:00:14.766+0000] {subprocess.py:106} INFO - [0m00:00:14  24 of 24 PASS unique_stg_articles_id ........................................... [[32mPASS[0m in 0.26s]
+[2027-01-01T00:00:14.769+0000] {subprocess.py:106} INFO - [0m00:00:14
+[2027-01-01T00:00:14.769+0000] {subprocess.py:106} INFO - [0m00:00:14  Finished running 24 data tests in 0 hours 0 minutes and 0.68 seconds (0.68s).
+[2027-01-01T00:00:14.788+0000] {subprocess.py:106} INFO - [0m00:00:14
+[2027-01-01T00:00:14.789+0000] {subprocess.py:106} INFO - [0m00:00:14  [32mCompleted successfully[0m
+[2027-01-01T00:00:14.789+0000] {subprocess.py:106} INFO - [0m00:00:14
+[2027-01-01T00:00:14.789+0000] {subprocess.py:106} INFO - [0m00:00:14  Done. PASS=24 WARN=0 ERROR=0 SKIP=0 TOTAL=24
+[2027-01-01T00:00:14.972+0000] {subprocess.py:110} INFO - Command exited with return code 0
+[2027-01-01T00:00:14.996+0000] {taskinstance.py:341} INFO - ::group::Post task execution logs
+[2027-01-01T00:00:14.996+0000] {taskinstance.py:353} INFO - Marking task as SUCCESS. dag_id=articles_hourly_elt, task_id=dbt_test, run_id=scheduled__2026-12-31T23:00:00+00:00, execution_date=20261231T230000, start_date=20270101T000012, end_date=20270101T000014
+[2027-01-01T00:00:15.031+0000] {local_task_job_runner.py:266} INFO - Task exited with return code 0
+[2027-01-01T00:00:15.046+0000] {taskinstance.py:3901} INFO - 0 downstream tasks scheduled from follow-on schedule check
+[2027-01-01T00:00:15.047+0000] {local_task_job_runner.py:245} INFO - ::endgroup::
+
+5. POSTGRESQL SOURCE COUNT(*) & TIMESTAMP SPAN
+--------------------------------------------------------------------------------
+ pg_total | pg_active | pg_soft_deleted |       min_published_at        |       max_published_at        
+----------+-----------+-----------------+-------------------------------+-------------------------------
+  1000003 |    970140 |           29863 | 2016-01-01 00:10:52.972645+00 | 2026-12-31 22:05:00.932042+00
+(1 row)
+
+
+6. CLICKHOUSE WAREHOUSE VERIFICATION SUITE (scripts/verify_pipeline.sql)
+--------------------------------------------------------------------------------
+   ┌─layer───────────────────────────────────┬─total_rows─┬─active_rows─┬─soft_deleted_rows─┐
+1. │ raw_articles (physical unmerged)        │    1000048 │      970176 │             29872 │
+2. │ raw_articles FINAL (deduplicated)       │    1000003 │      970140 │             29863 │
+3. │ stg_articles (dbt FINAL view)           │    1000003 │      970140 │             29863 │
+4. │ fct_articles (dbt MergeTree audit mart) │    1000003 │      970140 │             29863 │
+5. │ fct_active_articles (dbt active view)   │     970140 │      970140 │                 0 │
+   └─────────────────────────────────────────┴────────────┴─────────────┴───────────────────┘
+   ┌─dup_stg_articles─┬─dup_fct_articles─┬─dup_fct_active_articles─┬─leaked_soft_deleted_in_active─┐
+1. │                0 │                0 │                       0 │                             0 │
+   └──────────────────┴──────────────────┴─────────────────────────┴───────────────────────────────┘
+   ┌─id─┬─title─────────────────────────────────────────────────────────────────┬─────────────────updated_at─┬─────────────────deleted_at─┬─────────────────version_ts─┬───────────────_ingested_at─┐
+1. │  1 │ [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1           │ 2017-04-23 14:49:38.606815 │                       ᴺᵁᴸᴸ │ 2017-04-23 14:49:38.606815 │ 2026-12-31 21:55:14.187827 │
+2. │  1 │ [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 │ 2026-12-31 22:05:00.932042 │                       ᴺᵁᴸᴸ │ 2026-12-31 22:05:00.932042 │ 2026-12-31 23:00:00.778055 │
+3. │  2 │ [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          │ 2017-02-16 09:17:06.263436 │                       ᴺᵁᴸᴸ │ 2017-02-16 09:17:06.263436 │ 2026-12-31 21:55:13.823464 │
+4. │  2 │ [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          │ 2017-02-16 09:17:06.263436 │ 2026-12-31 22:05:00.932042 │ 2026-12-31 22:05:00.932042 │ 2026-12-31 23:00:00.778055 │
+   └────┴───────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────────────────────┘
+   ┌──────id─┬─title─────────────────────────────────────────────────────────────────┬─────────────────updated_at─┬─────────────────deleted_at─┬─is_deleted─┬─────────────────version_ts─┐
+1. │       1 │ [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 │ 2026-12-31 22:05:00.932042 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 22:05:00.932042 │
+2. │       2 │ [Nasional] Transformasi Digital UMKM Indonesia di Jakarta #2          │ 2017-02-16 09:17:06.263436 │ 2026-12-31 22:05:00.932042 │          1 │ 2026-12-31 22:05:00.932042 │
+3. │ 1000001 │ [Teknologi] Peluncuran Pipeline ELT ClickHouse Kumparan #1000001      │ 2026-12-31 22:05:00.932042 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 22:05:00.932042 │
+4. │ 1000002 │ [Sains] Optimasi Memori Docker 6GB pada Apple Silicon M1 Pro #1000002 │ 2026-12-31 22:05:00.932042 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 22:05:00.932042 │
+5. │ 1000003 │ [Nasional] Standar Data Quality dbt Core di Data Warehouse #1000003   │ 2026-12-31 22:05:00.932042 │                       ᴺᵁᴸᴸ │          0 │ 2026-12-31 22:05:00.932042 │
+   └─────────┴───────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────────────┴────────────┴────────────────────────────┘
+   ┌──────id─┬─title─────────────────────────────────────────────────────────────────┬─────────────────updated_at─┬─────────────────version_ts─┐
+1. │       1 │ [UPDATED] [Ekonomi] Transformasi Digital UMKM Indonesia di Jakarta #1 │ 2026-12-31 22:05:00.932042 │ 2026-12-31 22:05:00.932042 │
+2. │ 1000001 │ [Teknologi] Peluncuran Pipeline ELT ClickHouse Kumparan #1000001      │ 2026-12-31 22:05:00.932042 │ 2026-12-31 22:05:00.932042 │
+3. │ 1000002 │ [Sains] Optimasi Memori Docker 6GB pada Apple Silicon M1 Pro #1000002 │ 2026-12-31 22:05:00.932042 │ 2026-12-31 22:05:00.932042 │
+4. │ 1000003 │ [Nasional] Standar Data Quality dbt Core di Data Warehouse #1000003   │ 2026-12-31 22:05:00.932042 │ 2026-12-31 22:05:00.932042 │
+   └─────────┴───────────────────────────────────────────────────────────────────────┴────────────────────────────┴────────────────────────────┘
+    ┌─table────────┬─partition─┬─active_parts─┬─physical_rows─┬─disk_size─┐
+ 1. │ fct_articles │ 2016      │            2 │         91534 │ 6.14 MiB  │
+ 2. │ fct_articles │ 2017      │            4 │         91033 │ 6.12 MiB  │
+ 3. │ fct_articles │ 2018      │            3 │         91010 │ 6.11 MiB  │
+ 4. │ fct_articles │ 2019      │            3 │         91065 │ 6.11 MiB  │
+ 5. │ fct_articles │ 2020      │            3 │         91416 │ 6.13 MiB  │
+ 6. │ fct_articles │ 2021      │            2 │         90344 │ 6.06 MiB  │
+ 7. │ fct_articles │ 2022      │            3 │         90324 │ 6.06 MiB  │
+ 8. │ fct_articles │ 2023      │            6 │         90586 │ 6.08 MiB  │
+ 9. │ fct_articles │ 2024      │            3 │         91359 │ 6.13 MiB  │
+10. │ fct_articles │ 2025      │            3 │         90868 │ 6.10 MiB  │
+11. │ fct_articles │ 2026      │            3 │         90509 │ 6.07 MiB  │
+12. │ raw_articles │ 2016      │            3 │         91534 │ 6.13 MiB  │
+13. │ raw_articles │ 2017      │            4 │         91033 │ 6.10 MiB  │
+14. │ raw_articles │ 2018      │            3 │         91010 │ 6.09 MiB  │
+15. │ raw_articles │ 2019      │            3 │         91065 │ 6.10 MiB  │
+16. │ raw_articles │ 2020      │            3 │         91416 │ 6.12 MiB  │
+17. │ raw_articles │ 2021      │            3 │         90344 │ 6.05 MiB  │
+18. │ raw_articles │ 2022      │            4 │         90324 │ 6.05 MiB  │
+19. │ raw_articles │ 2023      │            4 │         90586 │ 6.07 MiB  │
+20. │ raw_articles │ 2024      │            3 │         91359 │ 6.12 MiB  │
+21. │ raw_articles │ 2025      │            4 │         90868 │ 6.09 MiB  │
+22. │ raw_articles │ 2026      │            3 │         90509 │ 6.06 MiB  │
+    └──────────────┴───────────┴──────────────┴───────────────┴───────────┘
+
+7. 2-HOUR STEADY-STATE CONTAINER HEALTH & MEMORY USAGE
+--------------------------------------------------------------------------------
+NAME                         IMAGE                                        COMMAND                  SERVICE             CREATED       STATUS                 PORTS
+kumparan-airflow-scheduler   kumparan-articles-elt-airflow:2.10.5-py311   "/usr/bin/dumb-init …"   airflow-scheduler   2 hours ago   Up 2 hours (healthy)   8080/tcp
+kumparan-airflow-webserver   kumparan-articles-elt-airflow:2.10.5-py311   "/usr/bin/dumb-init …"   airflow-webserver   2 hours ago   Up 2 hours (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+kumparan-clickhouse          clickhouse/clickhouse-server:24.8-alpine     "/entrypoint.sh"         clickhouse          2 hours ago   Up 2 hours (healthy)   0.0.0.0:8123->8123/tcp, [::]:8123->8123/tcp, 0.0.0.0:9000->9000/tcp, [::]:9000->9000/tcp
+kumparan-postgres            postgres:16-alpine                           "docker-entrypoint.s…"   postgres            2 hours ago   Up 2 hours (healthy)   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+NAME                         CPU %     MEM USAGE / LIMIT     MEM %
+kumparan-airflow-scheduler   2.97%     419.2MiB / 1.25GiB    32.75%
+kumparan-airflow-webserver   0.11%     845.3MiB / 896MiB     94.34%
+kumparan-postgres            1.33%     348.8MiB / 1GiB       34.07%
+kumparan-clickhouse          9.25%     690.1MiB / 1.375GiB   49.01%

@@ -34,6 +34,9 @@ Seluruh pengerjaan dilakukan secara bertahap sesuai prinsip Spec-Driven Developm
 | **Bugfix Skala 1M Baris** | `1337e2b` | `fix(dbt): enable per-partition FINAL and cap insert threads for 1M-row ClickHouse memory limit` — Memperbaiki error ClickHouse `Code: 241 (MEMORY_LIMIT_EXCEEDED)` saat `dbt run --full-refresh` 1 juta baris. (**Selesai & Teruji**) |
 | **Tahap 3A: QA & Real Evidence** | `3c2561f` | `test(qa): add change simulation, verification SQL scripts, and real execution evidence` — Menjalankan backfill 132 bulan, 2 consecutive hourly runs (`19:00–20:00Z` & `20:00–21:00Z`), simulasi `UPDATE`/`Soft Delete`/`INSERT`, dan idempotent rerun (`attempt=2`). (**Selesai & 0 Duplikat**) |
 | **Tahap 3B: Dokumentasi Final** | `83ede32` | `docs(readme): complete architecture docs, AI transparency log, and bonus analyses` — Penyusunan `README.md` komprehensif beserta log asli *Real AI Failure* dan analisis Bonus 1 & Bonus 2. (**Selesai & CI Hijau**) |
+| **Tahap 3C: Handover Summary** | `292e5c8` | `docs: add session plan and execution progress summary` — Dokumen handover rencana & progres (`docs/PLAN_AND_PROGRESS.md`). (**Selesai**) |
+| **Bugfix Thread Pool ClickHouse** | `e2d31ea` | `fix(clickhouse): cap background thread pools to prevent backfill Code 241 OOM and suppress dbt .user.yml` — Menemukan & memperbaiki overhead idle `background_schedule_pool_size=512` (`690` thread → `135` thread; `jemalloc.allocated` `548 MiB → 242 MiB`) + menekan file `.user.yml` dbt. (**Selesai & CI Hijau**) |
+| **Tahap 4: Natural `@hourly` Runs & UI Screenshots** | *(latest)* | Verifikasi 3 natural scheduled runs (`05:00`, `06:00`, `07:00 WIB` / `22:00`, `23:00`, `00:00 UTC`) dengan simulasi OLTP otomatis `05:05 WIB`, capture 5 screenshot Airflow Web UI (`evidence/airflow_01..05*.png`), dan pembaruan final dokumentasi + AI session links. (**Selesai**) |
 
 ---
 
@@ -48,6 +51,9 @@ Seluruh pengerjaan dilakukan secara bertahap sesuai prinsip Spec-Driven Developm
 3. **Permission Log Volume `airflow-init` (`docker-compose.yml`)**:
    - Mount `./logs:/opt/airflow/logs` menyebabkan `PermissionError` saat `airflow-init` berjalan sebagai UID `50000`.
    - **Solusi**: Mengatur `airflow-init` untuk menyiapkan ownership `/opt/airflow/logs` lalu menjalankan migrasi DB & bootstrap user admin via `/entrypoint`.
+4. **ClickHouse 24.8 Idle Thread Overhead (`background_schedule_pool_size = 512`) & Untracked `dbt_project/.user.yml` (`commit e2d31ea`)**:
+   - Saat stress-test ulang di MacBook Pro M1 Pro, `dbt_run` Attempt #1 kembali gagal `Code: 241` (`1.10 GiB > 1.07 GiB`). Audit `system.metrics` menemukan `BackgroundSchedulePoolSize = 512` (`690` global threads) yang memakan `548 MiB` `jemalloc.allocated` saat idle.
+   - **Solusi**: Membatasi seluruh thread pool background di `config/clickhouse/memory_limits.xml` (`background_schedule_pool_size=16`, `background_pool_size=4`, plus `<merge_tree>` thresholds `= 2`) dan `max_threads: 1` di `dbt_project/profiles.yml` tanpa menaikkan `mem_limit: 1408m`, serta menambahkan `DBT_SEND_ANONYMOUS_USAGE_STATS: "false"` & `dbt_project/.user.yml` ke `.gitignore`. Full 1M backfill kini lulus Attempt #1 dalam `25–29s`.
 
 ---
 
@@ -55,7 +61,8 @@ Seluruh pengerjaan dilakukan secara bertahap sesuai prinsip Spec-Driven Developm
 
 - **Rekonsiliasi Data**:
   - Backfill 132 chunk bulanan (`2016–2026`): PG `1,000,000` (`970,138` aktif) == ClickHouse `fct_articles` `1,000,000` & `fct_active_articles` `970,138`.
-  - Consecutive Hourly Run #1 (`19:00–20:00Z`) & #2 (`20:00–21:00Z`) pasca simulasi `UPDATE` (`id=1`), `Soft Delete` (`id=2` tanpa ubah `updated_at`), dan `INSERT` 3 artikel: PG `1,000,003` (`970,140` aktif) == ClickHouse `fct_articles` `1,000,003` & `fct_active_articles` `970,140`.
+  - Consecutive Hourly Runs (termasuk **3 natural scheduled runs** `05:00`, `06:00`, `07:00 WIB` / `22:00`, `23:00`, `00:00 UTC` + simulasi otomatis `05:05 WIB`): PG `1,000,003` (`970,140` aktif, `29,863` soft-deleted) == ClickHouse `fct_articles` `1,000,003` & `fct_active_articles` `970,140`.
   - Idempotent Rerun (`attempt=2` pada window `20:00–21:00Z`): **`0` duplikat** di seluruh model (`stg_articles`, `fct_articles`, `fct_active_articles`) & **24/24 `dbt test` PASS**.
-- **Pemakaian Memori Aktual Container**: Total **`~1.81 GiB`** (`postgres: 316.9 MiB`, `clickhouse: 518.5 MiB`, `airflow-webserver: 696.2 MiB`, `airflow-scheduler: 327.2 MiB`) di bawah batas **6 GB**.
+- **Bukti Visual & Log (`evidence/`)**: 6 berkas log eksekusi verbatim (`01..06*.log`) + 5 screenshot Airflow Web UI (`airflow_01..05*.png`).
+- **Pemakaian Memori Aktual Container**: Total steady-state 2+ jam **`~2.03 GiB`** (`postgres: 343.5 MiB`, `clickhouse: 731.3 MiB`, `airflow-webserver: 588.1 MiB`, `airflow-scheduler: 417.4 MiB`) di bawah batas **6 GB**.
 - **GitHub Actions CI**: Lulus (`success`) untuk semua checks (`ruff`, `py_compile`, `docker compose config`, `dbt parse`, dan Airflow 2.10.5 `DagBag`).

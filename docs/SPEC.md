@@ -37,7 +37,7 @@ flowchart LR
 | Service | Image | `mem_limit` | Tuning Utama |
 | :--- | :--- | :---: | :--- |
 | `postgres` | `postgres:16-alpine` | `1024m` | `shared_buffers=256MB`, `work_mem=16MB`, `maintenance_work_mem=128MB`, `max_connections=100`, 2 DB dalam 1 instance |
-| `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | `1408m` | `max_server_memory_usage=1153433600` (~1.1 GB), `mark_cache_size=134217728` (128 MB), disable `trace_log`/`metric_log`/`asynchronous_metric_log`/`processors_profile_log`, `ulimits.nofile=262144` |
+| `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | `1408m` | `max_server_memory_usage=1153433600` (~1.1 GB), `background_schedule_pool_size=16`, `background_pool_size=4`, `mark_cache_size=134217728` (128 MB), disable `trace_log`/`metric_log`/`asynchronous_metric_log`/`processors_profile_log`, `ulimits.nofile=262144` |
 | `airflow-webserver` | Custom `apache/airflow:2.10.5-python3.11` | `896m` | `AIRFLOW__WEBSERVER__WORKERS=1` |
 | `airflow-scheduler` | Custom `apache/airflow:2.10.5-python3.11` | `1280m` | `LocalExecutor`, `PARALLELISM=2`, `DAG_CONCURRENCY=1`, `PARSING_PROCESSES=1` |
 | `airflow-init` | Custom `apache/airflow:2.10.5-python3.11` | `1024m` | *One-shot container* (exit `0` sebelum webserver & scheduler jalan) |
