@@ -13,6 +13,32 @@ Folder ini berisi **log eksekusi nyata (verbatim, non-mocked)** dari seluruh sik
 | [`03_simulate_changes_and_hourly_run_2.log`](./03_simulate_changes_and_hourly_run_2.log) | **Simulasi Mutasi & Consecutive Hourly Run #2**: `UPDATE` artikel `id=1`, `Soft Delete` artikel `id=2` (*tanpa* mengubah `updated_at`), `INSERT` 3 artikel baru (`id=1000001..1000003`) + run `20:00–21:00 UTC`. | Kedua consecutive hourly runs berstatus `success`; PG `1,000,003` (`970,140` aktif) == CH `fct_articles` `1,000,003` & `fct_active_articles` `970,140`. |
 | [`04_idempotent_rerun_zero_duplicates.log`](./04_idempotent_rerun_zero_duplicates.log) | **Idempotency Rerun Proof**: Menjalankan ulang (`airflow tasks clear`, `attempt=2`) pada window `20:00–21:00 UTC` yang sudah pernah sukses. | `raw_articles` fisik naik ke `1,000,033` (belum background merge), namun `raw_articles FINAL`, `stg_articles`, `fct_articles` (`1,000,003`), dan `fct_active_articles` (`970,140`) memiliki **`0` duplikat** & **24/24 `dbt test` PASS**. |
 | [`05_container_memory_and_health.log`](./05_container_memory_and_health.log) | **Verifikasi Batas Memori Docker `< 6 GB`**: `docker compose ps`, `docker stats --no-stream`, dan setting memori internal ClickHouse. | Keempat service `(healthy)` dengan total pemakaian RAM aktual **`~1.81 GiB`** (`696 + 327 + 317 + 519 MiB`), jauh di bawah limit `4.50 GiB / 6 GB`. |
+| [`06_natural_3_hourly_runs_and_parity.log`](./06_natural_3_hourly_runs_and_parity.log) | **3 Consecutive Natural `@hourly` Runs (`05:00`, `06:00`, `07:00 WIB`) + Automated OLTP Simulation (`05:05 WIB`)**: Eksekusi penuh otomatis oleh Airflow Scheduler pasca `commit e2d31ea` (`background_schedule_pool_size=16`), termasuk rollover tengah malam UTC (`2026-12-31` → `2027-01-01`). | Seluruh 4 `scheduled__*` runs + 1 `articles_backfill` (Attempt #1) berstatus **`success`**; PG `1,000,003` (`970,140` aktif, `29,863` soft-deleted) == CH `fct_articles` `1,000,003` & `fct_active_articles` `970,140`; **`0` duplikat**; RAM steady-state 2 jam `~2.03 GiB / 6 GB`. |
+
+---
+
+## Screenshot Airflow Web UI (`http://localhost:8080`)
+
+### 1. DAGs Overview (`articles_hourly_elt` & `articles_backfill` — 0 Failed, 0 Import Errors)
+![Airflow DAGs Overview](./airflow_01_dags_overview.png)
+
+### 2. `articles_hourly_elt` — DAG Runs Table (3 Natural Scheduled Runs at 05:00, 06:00, & 07:00 WIB)
+Memperlihatkan timestamp eksekusi asli (`Run Type: scheduled`, `External Trigger: False`, `State: success`):
+- **05:00 WIB (`22:00:00Z`)**: `scheduled__2026-12-31T21:00:00+00:00` (`13s`) — baseline `1,000,000` baris.
+- **05:05 WIB (`22:05:00Z`)**: Otomatisasi `scripts/simulate_changes.sql` (`UPDATE id=1`, `Soft Delete id=2` tanpa ubah `updated_at`, `INSERT` 3 artikel).
+- **06:00 WIB (`23:00:00Z`)**: `scheduled__2026-12-31T22:00:00+00:00` (`16s`) — otomatis menangkap & mendeduplikasi seluruh 5 mutasi OLTP.
+- **07:00 WIB (`00:00:00Z`)**: `scheduled__2026-12-31T23:00:00+00:00` (`14s`) — verifikasi steady-state beruntun lintas pergantian hari UTC (`2027-01-01`).
+
+![Airflow Hourly ELT DAG Runs Table](./airflow_04_hourly_elt_runs_table.png)
+
+### 3. `articles_hourly_elt` — Grid View & Task Execution Summary
+![Airflow Hourly ELT Grid View](./airflow_02_hourly_elt_grid.png)
+
+### 4. `articles_hourly_elt` — Graph View (`extract_load >> dbt_run >> dbt_test`)
+![Airflow Hourly ELT Graph View](./airflow_03_hourly_elt_graph.png)
+
+### 5. `articles_backfill` — Grid View (1.000.000 Baris Historical Backfill, Attempt #1 Success dalam 29s)
+![Airflow Historical Backfill Grid View](./airflow_05_backfill_grid.png)
 
 ---
 
